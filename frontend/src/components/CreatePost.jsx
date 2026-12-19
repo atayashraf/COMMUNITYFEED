@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { createPost } from '../api';
+import { useAuth } from '../auth';
 import { submitOnModEnter } from '../utils';
 import { Avatar, ErrorText, SendIcon, Spinner, inputClass, primaryButton } from './ui';
 
 const MAX_LENGTH = 5000;
 
-export default function CreatePost({ currentUser, onPostCreated }) {
+export default function CreatePost({ onPostCreated }) {
+  const { user, checking, openAuth } = useAuth();
   const [content, setContent] = useState('');
   const [loading, setLoading] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -21,10 +23,10 @@ export default function CreatePost({ currentUser, onPostCreated }) {
     setLoading(true);
     setError('');
     try {
-      await createPost(text);
+      const post = await createPost(text);
       setContent('');
       setFocused(false);
-      onPostCreated();
+      onPostCreated(post);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -32,13 +34,34 @@ export default function CreatePost({ currentUser, onPostCreated }) {
     }
   };
 
+  if (checking) return null;
+
+  if (!user) {
+    return (
+      <div className="glass rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div className="flex-1">
+          <h2 className="font-semibold">Join the conversation</h2>
+          <p className="text-sm text-gray-400 mt-0.5">Sign up to post, comment, like and climb the leaderboard.</p>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={() => openAuth('login')} className="px-4 py-2 rounded-xl text-sm font-medium bg-white/5 hover:bg-white/10 transition-colors">
+            Log in
+          </button>
+          <button onClick={() => openAuth('register')} className={`${primaryButton} px-4 py-2 text-sm`}>
+            Sign up
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form
       onSubmit={submit}
       className={`glass rounded-2xl p-4 sm:p-5 transition-shadow duration-300 ${expanded ? 'ring-2 ring-violet-500/40' : ''}`}
     >
       <div className="flex gap-3 sm:gap-4">
-        <Avatar name={currentUser} size="lg" />
+        <Avatar name={user.username} size="lg" />
 
         <div className="flex-1 min-w-0 space-y-3">
           <textarea

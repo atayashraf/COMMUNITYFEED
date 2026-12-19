@@ -9,8 +9,8 @@ A production-quality prototype of a community feed application with threaded dis
 
 ## Tech Stack
 
-- **Backend**: Django 4.2 + Django REST Framework
-- **Frontend**: React 18 + Tailwind CSS
+- **Backend**: Django 5.2 LTS + Django REST Framework (token auth)
+- **Frontend**: React 19 + Vite 7 + Tailwind CSS
 - **Database**: SQLite (local dev) / PostgreSQL (production)
 
 ## UI Design
@@ -24,11 +24,14 @@ Modern dark theme with glass morphism effects:
 
 ## Features
 
-- 📝 **Feed**: Create text posts with like functionality
-- 💬 **Threaded Comments**: Reddit-style nested comments with infinite depth
+- 🔐 **Accounts**: Sign up / log in with username + password (token auth); browse logged out
+- 📝 **Feed**: Infinite-scrolling feed; create, edit and delete your posts
+- 💬 **Threaded Comments**: Reddit-style nested comments with infinite depth; deleting a
+  comment with replies leaves a `[deleted]` placeholder so the thread survives
 - ⭐ **Gamification**: Karma system (+5 for post likes, +1 for comment likes)
 - 🏆 **Leaderboard**: Top 5 users by karma earned in last 24 hours
 - 🔒 **Concurrency-safe**: DB-level constraints prevent double likes
+- 🧾 **Karma integrity**: unliking, or deleting a post/comment, revokes the karma it earned
 
 ## Design Philosophy
 
@@ -44,7 +47,7 @@ Key tradeoffs made intentionally:
 ### Prerequisites
 
 - Python 3.10+
-- Node.js 18+
+- Node.js 20.19+ or 22.12+
 - npm or yarn
 
 ### Backend Setup
@@ -67,6 +70,10 @@ pip install -r requirements.txt
 
 # Run migrations
 python manage.py migrate
+
+# Load demo data (optional). Demo users alice, bob, charlie, diana, eve, frank
+# all use the password: community-demo
+python seed_data.py
 
 # Create a superuser (optional, for admin)
 python manage.py createsuperuser
@@ -95,34 +102,51 @@ The frontend will be available at http://localhost:5173/
 For a production build against a separately hosted backend, set `VITE_API_URL`
 (see `frontend/.env.example`), e.g. in your Vercel project's environment variables.
 
-### Running Tests
+### Running Tests & Linters
 
 ```bash
 cd backend
 python manage.py test feed
+pip install ruff && ruff check .
+
+cd ../frontend
+npm run lint
 ```
+
+CI runs all of these plus a migrations check on every push and PR.
+
+### Production Settings (backend)
+
+| Variable | Purpose |
+|----------|---------|
+| `DJANGO_DEBUG=False` | Required in production |
+| `DJANGO_SECRET_KEY` | Required when debug is off (startup fails without it) |
+| `ALLOWED_HOSTS` | Comma-separated hostnames |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `FRONTEND_URL` | Frontend origin, allowed for CORS/CSRF |
 
 ## API Endpoints
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/posts/` | GET | List all posts (feed) |
-| `/api/posts/` | POST | Create a new post |
-| `/api/posts/{id}/` | GET | Get post with comment tree |
-| `/api/posts/{id}/like/` | POST | Like a post |
-| `/api/posts/{id}/like/` | DELETE | Unlike a post |
-| `/api/posts/{id}/comments/` | GET | Get comments for a post |
-| `/api/posts/{id}/comments/` | POST | Create a comment |
-| `/api/comments/{id}/` | DELETE | Delete your own comment |
-| `/api/comments/{id}/like/` | POST | Like a comment |
-| `/api/comments/{id}/like/` | DELETE | Unlike a comment |
-| `/api/leaderboard/` | GET | Get top 5 users (24h karma) |
-| `/api/users/{id}/karma/` | GET | A user's all-time karma |
+| Endpoint | Method | Auth | Description |
+|----------|--------|------|-------------|
+| `/api/auth/register/` | POST | – | Create account → `{token, user}` |
+| `/api/auth/login/` | POST | – | Log in → `{token, user}` |
+| `/api/auth/logout/` | POST | ✔ | Revoke token |
+| `/api/auth/me/` | GET | ✔ | Current user + all-time karma |
+| `/api/posts/` | GET | – | Feed, cursor-paginated (`{next, previous, results}`) |
+| `/api/posts/` | POST | ✔ | Create a post |
+| `/api/posts/{id}/` | GET | – | Post with comment tree |
+| `/api/posts/{id}/` | PATCH / DELETE | author | Edit / delete a post |
+| `/api/posts/{id}/like/` | POST / DELETE | ✔ | Like / unlike a post |
+| `/api/posts/{id}/comments/` | GET | – | Comment tree for a post |
+| `/api/posts/{id}/comments/` | POST | ✔ | Create a comment (`parent_id` to reply) |
+| `/api/comments/{id}/` | DELETE | author | Delete a comment |
+| `/api/comments/{id}/like/` | POST / DELETE | ✔ | Like / unlike a comment |
+| `/api/leaderboard/` | GET | – | Top users by karma (`?hours=24&limit=5`) |
+| `/api/users/{id}/karma/` | GET | – | A user's all-time karma |
 
-**Auth (prototype only):** the current user is identified by the `X-Username` header
-(1–30 chars: letters, numbers, `_ . -`). The account is created on first use.
-Write requests without it get `401`. Anyone can claim any username, so replace this
-with real authentication before production use.
+Authenticated requests send `Authorization: Token <key>`. Login and registration are
+rate-limited to 10/min; everything else to 120/min.
 
 ## Project Structure
 
@@ -134,7 +158,7 @@ CommunityTalks/
 │   │   ├── urls.py
 │   │   └── wsgi.py
 │   ├── feed/               # Main application
-│   │   ├── authentication.py # X-Username header auth (prototype)
+│   │   ├── auth_views.py   # Register / login / logout / me
 │   │   ├── models.py       # Database models
 │   │   ├── services.py     # Business logic
 │   │   ├── serializers.py  # DRF serializers
@@ -151,9 +175,11 @@ CommunityTalks/
 │   │   │   ├── CommentTree.jsx
 │   │   │   ├── Leaderboard.jsx
 │   │   │   ├── CreatePost.jsx
-│   │   │   ├── UserSelector.jsx
+│   │   │   ├── AuthModal.jsx
+│   │   │   ├── UserMenu.jsx
 │   │   │   └── ui.jsx          # Shared Avatar, icons, button styles
-│   │   ├── api.js          # API client
+│   │   ├── api.js          # API client (token auth)
+│   │   ├── auth.jsx        # AuthProvider / useAuth
 │   │   ├── hooks.js        # useLike (optimistic), useFlashError
 │   │   ├── utils.js        # timeAgo, avatar colours, helpers
 │   │   ├── App.jsx

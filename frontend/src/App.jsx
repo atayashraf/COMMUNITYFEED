@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import Feed from './components/Feed';
 import Leaderboard from './components/Leaderboard';
-import CreatePost from './components/CreatePost';
-import UserSelector from './components/UserSelector';
-import { getCurrentUser } from './api';
+import UserMenu from './components/UserMenu';
+import { useAuth } from './auth';
 
 export default function App() {
-  const [currentUser, setCurrentUser] = useState(getCurrentUser);
-  const [feedVersion, setFeedVersion] = useState(0);
+  const { user, checking, refreshUser } = useAuth();
+  const currentUser = user?.username ?? null;
   // Bumped whenever karma may have changed, so the leaderboard refreshes
   const [activity, setActivity] = useState(0);
   const bumpActivity = () => setActivity(a => a + 1);
+  const onKarmaChanged = () => {
+    bumpActivity();
+    refreshUser();
+  };
 
   return (
     <div className="min-h-screen text-white">
@@ -27,22 +30,22 @@ export default function App() {
               <p className="hidden sm:block text-xs text-gray-400">Connect • Share • Grow</p>
             </div>
           </div>
-          <UserSelector currentUser={currentUser} onUserChange={setCurrentUser} />
+          <UserMenu />
         </div>
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
           <div className="flex-1 min-w-0 max-w-2xl w-full mx-auto lg:mx-0 space-y-5">
-            <CreatePost
-              currentUser={currentUser}
-              onPostCreated={() => setFeedVersion(v => v + 1)}
-            />
-            <Feed
-              key={`${currentUser}-${feedVersion}`}
-              currentUser={currentUser}
-              onActivity={bumpActivity}
-            />
+            {/* Remount on login/logout so is_liked reflects the new user */}
+            {!checking && (
+              <Feed
+                key={currentUser ?? 'anonymous'}
+                currentUser={currentUser}
+                onActivity={bumpActivity}
+                onKarmaChanged={onKarmaChanged}
+              />
+            )}
           </div>
 
           <aside className="w-full max-w-2xl mx-auto lg:mx-0 lg:w-80 lg:flex-shrink-0">

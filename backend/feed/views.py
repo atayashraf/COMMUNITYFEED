@@ -6,15 +6,16 @@ View Responsibilities:
 - Call service layer for business logic
 - Return appropriate status codes
 
-Business logic is delegated to services.py. The current user is resolved by
-feed.authentication.UsernameHeaderAuthentication and is available as
-request.user on every request.
+Business logic is delegated to services.py. Requests authenticate with
+`Authorization: Token <key>` (see auth_views.py); request.user is set on
+every request, so `is_liked` works for reads too.
 """
 from django.contrib.auth.models import User
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view
+from rest_framework.pagination import CursorPagination
 from rest_framework.permissions import IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -35,6 +36,26 @@ def _current_user(request):
     return request.user if request.user.is_authenticated else None
 
 
+def _with_comment_count(queryset):
+    # distinct=True: COUNTs over two JOINs (likes, comments) otherwise multiply
+    # each other (3 likes x 4 comments => 12 of each). Placeholders don't count.
+    return queryset.annotate(_comment_count=Count(
+        'comments', filter=Q(comments__is_deleted=False), distinct=True
+    ))
+
+
+class FeedPagination(CursorPagination):
+    """Stable paging for a feed that grows at the top while you scroll."""
+    page_size = 10
+    max_page_size = 50
+    page_size_query_param = 'page_size'
+    ordering = ('-created_at', '-id')
+
+
+def _forbidden(message):
+    return Response({'error': message}, status=status.HTTP_403_FORBIDDEN)
+
+
 def _int_param(request, name, default, lo, hi):
     """Parse an integer query param, falling back to default and clamping."""
     try:
@@ -47,22 +68,21 @@ def _int_param(request, name, default, lo, hi):
 class PostViewSet(viewsets.ViewSet):
     """
     Endpoints:
-    - GET  /api/posts/                - Feed
+    - GET  /api/posts/?cursor=        - Feed (cursor-paginated)
     - POST /api/posts/                - Create a post
     - GET  /api/posts/{id}/           - Post with comment tree
+    - PATCH/DELETE /api/posts/{id}/   - Edit / delete your own post
     - POST/DELETE /api/posts/{id}/like/ - Like / unlike
     - GET/POST /api/posts/{id}/comments/ - Comment tree / create comment
     """
     permission_classes = [IsAuthenticatedOrReadOnly]
 
     def list(self, request):
-        # distinct=True on both counts: two COUNTs over two JOINs otherwise
-        # multiply each other (3 likes x 4 comments => 12 of each).
-        posts = services.get_feed_posts(_current_user(request)).annotate(
-            _comment_count=Count('comments', distinct=True)
-        )
-        serializer = PostSerializer(posts, many=True, context={'request': request})
-        return Response(serializer.data)
+        posts = _with_comment_count(services.get_feed_posts(_current_user(request)))
+        paginator = FeedPagination()
+        page = paginator.paginate_queryset(posts, request, view=self)
+        serializer = PostSerializer(page, many=True, context={'request': request})
+        return paginator.get_paginated_response(serializer.data)
 
     def create(self, request):
         serializer = PostCreateSerializer(data=request.data)
@@ -78,16 +98,30 @@ class PostViewSet(viewsets.ViewSet):
 
     def retrieve(self, request, pk=None):
         post = get_object_or_404(
-            services.get_feed_posts(_current_user(request)).annotate(
-                _comment_count=Count('comments', distinct=True)
-            ),
-            pk=pk,
+            _with_comment_count(services.get_feed_posts(_current_user(request))), pk=pk
         )
         comment_tree = services.get_comments_for_post(post.id, _current_user(request))
         serializer = PostDetailSerializer(
             post, context={'request': request, 'comment_tree': comment_tree}
         )
         return Response(serializer.data)
+
+    def partial_update(self, request, pk=None):
+        post = get_object_or_404(Post, pk=pk)
+        if post.author_id != request.user.id:
+            return _forbidden('You can only edit your own posts')
+        serializer = PostCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.update_post(post, serializer.validated_data['content'])
+        post = _with_comment_count(services.get_feed_posts(request.user)).get(pk=post.pk)
+        return Response(PostSerializer(post, context={'request': request}).data)
+
+    def destroy(self, request, pk=None):
+        post = get_object_or_404(Post, pk=pk)
+        if post.author_id != request.user.id:
+            return _forbidden('You can only delete your own posts')
+        services.delete_post(post)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=['post', 'delete'])
     def like(self, request, pk=None):
@@ -142,13 +176,10 @@ class CommentDeleteView(APIView):
     permission_classes = [IsAuthenticatedOrReadOnly]
 
     def delete(self, request, pk):
-        comment = get_object_or_404(Comment, pk=pk)
+        comment = get_object_or_404(Comment, pk=pk, is_deleted=False)
         if comment.author_id != request.user.id:
-            return Response(
-                {'error': 'You can only delete your own comments'},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        comment.delete()
+            return _forbidden('You can only delete your own comments')
+        services.delete_comment(comment)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -160,7 +191,7 @@ class CommentLikeView(APIView):
         comment = get_object_or_404(Comment, pk=pk)
         try:
             services.like_comment(request.user, comment)
-        except services.AlreadyLikedException as e:
+        except (services.AlreadyLikedException, services.CommentDeletedException) as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({'status': 'liked'}, status=status.HTTP_201_CREATED)
 
@@ -205,6 +236,10 @@ class UserKarmaView(APIView):
 def api_root(request):
     """API root - list available endpoints."""
     return Response({
+        'auth_register': '/api/auth/register/',
+        'auth_login': '/api/auth/login/',
+        'auth_logout': '/api/auth/logout/',
+        'auth_me': '/api/auth/me/',
         'posts': '/api/posts/',
         'post_detail': '/api/posts/{id}/',
         'post_like': '/api/posts/{id}/like/',

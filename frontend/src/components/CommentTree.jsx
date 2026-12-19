@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { createComment, likeComment, unlikeComment, deleteComment } from '../api';
+import { useAuth } from '../auth';
 import { useFlashError, useLike } from '../hooks';
 import { countComments, submitOnModEnter, timeAgo } from '../utils';
 import {
@@ -27,6 +28,7 @@ export default function CommentTree({ comments, depth = 0, ...rest }) {
 }
 
 function Comment({ comment, postId, currentUser, onChange, onActivity, depth }) {
+  const { requireAuth, refreshUser } = useAuth();
   const [error, setError] = useFlashError();
   const { liked, count, toggle } = useLike({
     initialLiked: comment.is_liked,
@@ -43,9 +45,11 @@ function Comment({ comment, postId, currentUser, onChange, onActivity, depth }) 
   const [deleting, setDeleting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const isAuthor = comment.author.username === currentUser;
+  const deleted = comment.is_deleted;
+  const authorName = comment.author?.username;
+  const isAuthor = !deleted && authorName === currentUser;
   const children = comment.children || [];
-  const descendantCount = countComments(children);
+  const descendantCount = countComments(children, { skipDeleted: true });
 
   const submitReply = async e => {
     e.preventDefault();
@@ -66,12 +70,13 @@ function Comment({ comment, postId, currentUser, onChange, onActivity, depth }) 
   };
 
   const handleDelete = async () => {
-    const extra = descendantCount ? ` Its ${descendantCount} ${descendantCount === 1 ? 'reply' : 'replies'} will be deleted too.` : '';
-    if (!confirm(`Delete this comment?${extra}`)) return;
+    if (!confirm('Delete this comment? Replies to it will stay.')) return;
     setDeleting(true);
     try {
       await deleteComment(comment.id);
       await onChange();
+      onActivity();
+      refreshUser(); // karma from this comment's likes is revoked
     } catch (err) {
       setError(err.message);
       setDeleting(false);
@@ -83,12 +88,19 @@ function Comment({ comment, postId, currentUser, onChange, onActivity, depth }) 
   return (
     <div className="py-1.5 animate-fade-in">
       <div className="group flex gap-2.5 sm:gap-3">
-        <Avatar name={comment.author.username} size="sm" />
+        {deleted
+          ? <div className="w-8 h-8 rounded-lg bg-white/5 border border-dashed border-white/15 flex-shrink-0" aria-hidden="true" />
+          : <Avatar name={authorName} size="sm" />}
 
         <div className="flex-1 min-w-0">
+          {deleted ? (
+            <div className="rounded-xl px-3.5 py-2.5 border border-dashed border-white/10 text-sm text-gray-500 italic">
+              [deleted]
+            </div>
+          ) : (
           <div className="bg-white/5 rounded-xl px-3.5 py-2.5 hover:bg-white/[0.07] transition-colors">
             <div className="flex items-center gap-2 mb-0.5">
-              <span className="font-medium text-sm truncate">{comment.author.username}</span>
+              <span className="font-medium text-sm truncate">{authorName}</span>
               {isAuthor && <YouBadge />}
               <time className="text-gray-500 text-xs whitespace-nowrap" dateTime={comment.created_at} title={new Date(comment.created_at).toLocaleString()}>
                 {timeAgo(comment.created_at)}
@@ -108,10 +120,12 @@ function Comment({ comment, postId, currentUser, onChange, onActivity, depth }) 
             </div>
             <p className="text-gray-300 text-sm whitespace-pre-wrap break-words">{comment.content}</p>
           </div>
+          )}
 
           <div className="flex items-center flex-wrap gap-1 mt-1 ml-1">
+            {!deleted && (<>
             <button
-              onClick={toggle}
+              onClick={requireAuth(toggle)}
               aria-pressed={liked}
               aria-label={liked ? 'Unlike comment' : 'Like comment'}
               className={`${actionBtn} ${liked ? 'text-pink-400 bg-pink-500/10' : 'text-gray-500 hover:text-pink-400 hover:bg-pink-500/10'}`}
@@ -121,13 +135,14 @@ function Comment({ comment, postId, currentUser, onChange, onActivity, depth }) 
             </button>
 
             <button
-              onClick={() => setShowReply(s => !s)}
+              onClick={requireAuth(() => setShowReply(s => !s))}
               aria-expanded={showReply}
               className={`${actionBtn} ${showReply ? 'text-blue-400 bg-blue-500/10' : 'text-gray-500 hover:text-blue-400 hover:bg-blue-500/10'}`}
             >
               <ReplyIcon className="w-3.5 h-3.5" />
               Reply
             </button>
+            </>)}
 
             {descendantCount > 0 && (
               <button
@@ -147,7 +162,7 @@ function Comment({ comment, postId, currentUser, onChange, onActivity, depth }) 
 
           {showReply && (
             <form onSubmit={submitReply} className="mt-2 flex gap-2 animate-fade-in">
-              <Avatar name={currentUser} size="xs" />
+              <Avatar name={currentUser ?? '?'} size="xs" />
               <input
                 value={reply}
                 onChange={e => setReply(e.target.value)}
@@ -157,8 +172,8 @@ function Comment({ comment, postId, currentUser, onChange, onActivity, depth }) 
                 }}
                 maxLength={2000}
                 className={`${inputClass} flex-1 rounded-lg px-3 py-1.5 text-sm`}
-                placeholder={`Reply to ${comment.author.username}...`}
-                aria-label={`Reply to ${comment.author.username}`}
+                placeholder={`Reply to ${authorName}...`}
+                aria-label={`Reply to ${authorName}`}
                 autoFocus
               />
               <button

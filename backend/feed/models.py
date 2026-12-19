@@ -3,7 +3,7 @@ Database models for Community Feed.
 
 Design Decisions:
 -----------------
-1. COMMENT TREE: Adjacency List model (parent FK) - simple and works well with 
+1. COMMENT TREE: Adjacency List model (parent FK) - simple and works well with
    recursive prefetching. For deep trees, we use a custom prefetch approach.
 
 2. LIKES: Separate PostLike/CommentLike tables instead of GenericForeignKey.
@@ -20,8 +20,8 @@ Design Decisions:
 4. CONCURRENCY: Using unique_together constraints at DB level to prevent
    double likes even under race conditions.
 """
-from django.db import models
 from django.contrib.auth.models import User
+from django.db import models
 
 
 class Post(models.Model):
@@ -47,11 +47,11 @@ class Post(models.Model):
 class Comment(models.Model):
     """
     A comment on a post, with support for infinite nesting via self-referential FK.
-    
+
     Tree Structure:
     - parent=None means this is a top-level comment on the post
     - parent=<Comment> means this is a reply to that comment
-    
+
     We use an adjacency list model. For efficient tree loading, we prefetch
     all comments for a post and build the tree in Python.
     """
@@ -75,9 +75,13 @@ class Comment(models.Model):
     content = models.TextField(max_length=2000)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     # Depth tracking for display purposes (computed on save)
     depth = models.PositiveIntegerField(default=0)
+
+    # Soft delete: a deleted comment that still has replies stays in the tree
+    # as a "[deleted]" placeholder so the conversation below it survives.
+    is_deleted = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['created_at']
@@ -97,7 +101,7 @@ class Comment(models.Model):
 class PostLike(models.Model):
     """
     A like on a post. Unique constraint prevents double-liking.
-    
+
     Karma: +5 to post author
     """
     user = models.ForeignKey(
@@ -128,7 +132,7 @@ class PostLike(models.Model):
 class CommentLike(models.Model):
     """
     A like on a comment. Unique constraint prevents double-liking.
-    
+
     Karma: +1 to comment author
     """
     user = models.ForeignKey(
@@ -158,20 +162,20 @@ class CommentLike(models.Model):
 class KarmaEvent(models.Model):
     """
     A karma transaction record. Created whenever karma is earned.
-    
+
     This is the SOURCE OF TRUTH for karma calculations.
     We NEVER store a cached karma total on the User model.
-    
+
     Leaderboard query sums these events filtered by created_at > 24h ago.
     """
     KARMA_POST_LIKE = 'post_like'
     KARMA_COMMENT_LIKE = 'comment_like'
-    
+
     KARMA_TYPES = [
         (KARMA_POST_LIKE, 'Post Like'),
         (KARMA_COMMENT_LIKE, 'Comment Like'),
     ]
-    
+
     # User who RECEIVED the karma (post/comment author)
     user = models.ForeignKey(
         User,
@@ -184,7 +188,7 @@ class KarmaEvent(models.Model):
     event_type = models.CharField(max_length=20, choices=KARMA_TYPES)
     # When the karma was earned
     created_at = models.DateTimeField(auto_now_add=True)
-    
+
     # Optional: link back to the source like for auditing
     post_like = models.ForeignKey(
         PostLike,

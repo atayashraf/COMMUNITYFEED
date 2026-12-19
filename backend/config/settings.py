@@ -4,13 +4,17 @@ Django settings for Community Feed project.
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# SECURITY: Use environment variable in production
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'dev-secret-key-change-in-production')
-
-# SECURITY: Set to False in production
+# DEBUG defaults to on for local development; set DJANGO_DEBUG=False in production.
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() == 'true'
+
+_DEV_SECRET = 'dev-secret-key-change-in-production'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', _DEV_SECRET)
+if not DEBUG and SECRET_KEY == _DEV_SECRET:
+    raise ImproperlyConfigured('DJANGO_SECRET_KEY must be set when DEBUG is off')
 
 # SECURITY: Add your production domain
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
@@ -24,6 +28,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     # Third party
     'rest_framework',
+    'rest_framework.authtoken',
     'corsheaders',
     # Local apps
     'feed',
@@ -91,15 +96,18 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+}
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # REST Framework
 REST_FRAMEWORK = {
-    # Prototype auth: user identified by the X-Username header (see feed/authentication.py)
+    # Token auth: clients send `Authorization: Token <key>` (see feed/auth_views.py)
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'feed.authentication.UsernameHeaderAuthentication',
+        'rest_framework.authentication.TokenAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.AllowAny',
@@ -111,6 +119,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '120/min',
         'user': '120/min',
+        'auth': '10/min',  # login / register attempts
     },
 }
 
@@ -126,8 +135,11 @@ CORS_ALLOWED_ORIGINS = [
 if os.environ.get('FRONTEND_URL'):
     CORS_ALLOWED_ORIGINS.append(os.environ.get('FRONTEND_URL'))
 
-CORS_ALLOW_CREDENTIALS = True
-
-# The frontend sends a custom X-Username header cross-origin
-from corsheaders.defaults import default_headers  # noqa: E402
-CORS_ALLOW_HEADERS = (*default_headers, 'x-username')
+# Production hardening (the app runs behind an HTTPS-terminating proxy)
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    if os.environ.get('FRONTEND_URL'):
+        CSRF_TRUSTED_ORIGINS = [os.environ['FRONTEND_URL']]

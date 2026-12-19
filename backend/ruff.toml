@@ -1,0 +1,9 @@
+line-length = 100
+extend-exclude = ["migrations", "venv"]
+
+[lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+"seed_data.py" = ["E402"]  # imports must follow django.setup()

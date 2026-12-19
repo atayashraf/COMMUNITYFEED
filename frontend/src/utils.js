@@ -28,9 +28,12 @@ export function timeAgo(date) {
   return new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-/** Total number of comments in a nested tree. */
-export function countComments(tree = []) {
-  return tree.reduce((n, c) => n + 1 + countComments(c.children), 0);
+/** Total number of comments in a nested tree (optionally ignoring "[deleted]" placeholders). */
+export function countComments(tree = [], { skipDeleted = false } = {}) {
+  return tree.reduce(
+    (n, c) => n + (skipDeleted && c.is_deleted ? 0 : 1) + countComments(c.children, { skipDeleted }),
+    0,
+  );
 }
 
 /** Submit a form with Ctrl/Cmd + Enter. */
