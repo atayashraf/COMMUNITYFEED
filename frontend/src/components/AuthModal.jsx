@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { login, register } from '../api';
-import { ErrorText, Spinner, inputClass, primaryButton } from './ui';
+import { ErrorText, Spinner, XIcon, iconButton, inputClass, primaryButton } from './ui';
 
 const COPY = {
   login: { title: 'Welcome back', action: 'Log in', switchText: "Don't have an account?", switchTo: 'register', switchLabel: 'Sign up' },
@@ -48,32 +48,32 @@ export default function AuthModal({ mode, onModeChange, onClose, onAuthenticated
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 dark:bg-black/60 animate-fade-in"
       onMouseDown={e => e.target === e.currentTarget && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-title"
-        className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#1c1f3a]/95 shadow-2xl shadow-black/50 p-6 text-white"
+        className="w-full max-w-sm rounded-xl border border-border bg-surface shadow-xl shadow-black/10 dark:shadow-black/50 p-6"
       >
         <div className="flex items-start justify-between mb-5">
           <div>
-            <h2 id="auth-title" className="text-xl font-bold">{copy.title}</h2>
-            <p className="text-sm text-gray-400 mt-0.5">
+            <h2 id="auth-title" className="text-lg font-semibold">{copy.title}</h2>
+            <p className="text-sm text-muted mt-0.5">
               {mode === 'login' ? 'Log in to post, comment and earn karma.' : 'Pick a username and password.'}
             </p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-1.5 -mr-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
-            ✕
+          <button onClick={onClose} aria-label="Close" className={`${iconButton} -mr-2 -mt-1`}>
+            <XIcon />
           </button>
         </div>
 
         <form onSubmit={submit} className="space-y-4" noValidate>
           <label className="block">
-            <span className="text-sm text-gray-300">Username</span>
+            <span className="text-sm font-medium">Username</span>
             <input
-              className={`${inputClass} mt-1 px-3.5 py-2.5 ${fieldError('username') ? 'border-rose-500/60' : ''}`}
+              className={`${inputClass} mt-1.5 h-10 px-3 ${fieldError('username') ? '!border-danger' : ''}`}
               value={username}
               onChange={e => setUsername(e.target.value)}
               autoComplete="username"
@@ -87,10 +87,10 @@ export default function AuthModal({ mode, onModeChange, onClose, onAuthenticated
           </label>
 
           <label className="block">
-            <span className="text-sm text-gray-300">Password</span>
+            <span className="text-sm font-medium">Password</span>
             <input
               type="password"
-              className={`${inputClass} mt-1 px-3.5 py-2.5 ${fieldError('password') ? 'border-rose-500/60' : ''}`}
+              className={`${inputClass} mt-1.5 h-10 px-3 ${fieldError('password') ? '!border-danger' : ''}`}
               value={password}
               onChange={e => setPassword(e.target.value)}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
@@ -99,7 +99,7 @@ export default function AuthModal({ mode, onModeChange, onClose, onAuthenticated
             <span className="block mt-1">
               {fieldError('password')
                 ? <ErrorText>{fieldError('password')}</ErrorText>
-                : mode === 'register' && <span className="text-xs text-gray-500">At least 8 characters, not too common.</span>}
+                : mode === 'register' && <span className="text-xs text-muted">At least 8 characters, not too common.</span>}
             </span>
           </label>
 
@@ -108,15 +108,15 @@ export default function AuthModal({ mode, onModeChange, onClose, onAuthenticated
           <button
             type="submit"
             disabled={loading || !username.trim() || !password}
-            className={`${primaryButton} w-full py-2.5`}
+            className={`${primaryButton} w-full h-10`}
           >
             {loading && <Spinner />} {copy.action}
           </button>
         </form>
 
-        <p className="text-sm text-gray-400 text-center mt-5">
+        <p className="text-sm text-muted text-center mt-5">
           {copy.switchText}{' '}
-          <button onClick={switchMode} className="text-violet-300 hover:text-violet-200 font-medium">
+          <button onClick={switchMode} className="font-medium text-accent hover:underline">
             {copy.switchLabel}
           </button>
         </p>

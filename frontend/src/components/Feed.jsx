@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { cursorFrom, getPosts } from '../api';
 import CreatePost from './CreatePost';
 import Post from './Post';
-import { Spinner } from './ui';
+import { Spinner, card, secondaryButton } from './ui';
 
 export default function Feed({ currentUser, onActivity, onKarmaChanged }) {
   const [posts, setPosts] = useState([]);
@@ -46,9 +46,6 @@ export default function Feed({ currentUser, onActivity, onKarmaChanged }) {
     fetchFirstPage();
   };
 
-  // Show a post the user just created at the top, without refetching
-  const addPost = post => setPosts(prev => [post, ...prev]);
-
   // Infinite scroll: load the next page when the sentinel nears the viewport
   useEffect(() => {
     const el = sentinelRef.current;
@@ -61,85 +58,73 @@ export default function Feed({ currentUser, onActivity, onKarmaChanged }) {
     return () => observer.disconnect();
   }, [cursor, loadMore]);
 
+  const addPost = post => setPosts(prev => [post, ...prev]);
   const removePost = id => setPosts(prev => prev.filter(p => p.id !== id));
 
-  const composer = <CreatePost onPostCreated={addPost} />;
-
+  let body;
   if (loading) {
-    return (
-      <div className="space-y-4" aria-busy="true" aria-label="Loading posts">
-        {composer}
-        {[...Array(3)].map((_, i) => (
-          <div key={i} className="glass rounded-2xl p-5 animate-pulse">
-            <div className="flex gap-4">
-              <div className="w-11 h-11 rounded-xl bg-white/10" />
-              <div className="flex-1 space-y-3">
-                <div className="h-4 bg-white/10 rounded w-1/4" />
-                <div className="h-4 bg-white/10 rounded w-3/4" />
-                <div className="h-4 bg-white/10 rounded w-1/2" />
-              </div>
-            </div>
-          </div>
-        ))}
+    body = [...Array(3)].map((_, i) => <PostSkeleton key={i} />);
+  } else if (error && !posts.length) {
+    body = (
+      <div className={`${card} px-6 py-12 text-center`}>
+        <h3 className="font-semibold">Couldn't load the feed</h3>
+        <p className="text-sm text-muted mt-1">{error}</p>
+        <button onClick={retry} className={`${secondaryButton} mt-5`}>Try again</button>
       </div>
     );
-  }
-
-  if (error && !posts.length) {
-    return (
-      <div className="glass rounded-2xl p-10 text-center">
-        <span className="text-4xl block mb-3" aria-hidden="true">⚠️</span>
-        <h3 className="text-lg font-semibold mb-1">Couldn't load the feed</h3>
-        <p className="text-sm text-gray-400 mb-5">{error}</p>
-        <button
-          onClick={retry}
-          className="px-5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-medium transition-colors"
-        >
-          Try again
-        </button>
+  } else if (!posts.length) {
+    body = (
+      <div className={`${card} px-6 py-12 text-center`}>
+        <h3 className="font-semibold">No posts yet</h3>
+        <p className="text-sm text-muted mt-1">Be the first to share something with the community.</p>
       </div>
     );
-  }
-
-  if (!posts.length) {
-    return (
-      <div className="space-y-4">
-        {composer}
-        <div className="glass rounded-2xl p-12 text-center">
-          <span className="text-5xl block mb-4" aria-hidden="true">✨</span>
-          <h3 className="text-xl font-bold mb-2">No posts yet</h3>
-          <p className="text-gray-400">Be the first to share something with the community!</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      {composer}
-      {posts.map((p, i) => (
-        <div key={p.id} className="animate-fade-in" style={{ animationDelay: `${Math.min(i % 10, 10) * 40}ms` }}>
+  } else {
+    body = (
+      <>
+        {posts.map(p => (
           <Post
+            key={p.id}
             post={p}
             currentUser={currentUser}
             onActivity={onActivity}
             onDeleted={() => { removePost(p.id); onKarmaChanged(); }}
           />
+        ))}
+        <div ref={sentinelRef} className="flex justify-center pt-2 pb-6">
+          {cursor ? (
+            <button onClick={loadMore} disabled={loadingMore} className={secondaryButton}>
+              {loadingMore ? <><Spinner /> Loading</> : error ? 'Retry' : 'Load more'}
+            </button>
+          ) : (
+            <p className="text-xs text-muted">You're all caught up</p>
+          )}
         </div>
-      ))}
+      </>
+    );
+  }
 
-      <div ref={sentinelRef} className="flex justify-center py-4">
-        {cursor ? (
-          <button
-            onClick={loadMore}
-            disabled={loadingMore}
-            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-sm text-gray-300 transition-colors"
-          >
-            {loadingMore ? <><Spinner /> Loading…</> : error ? 'Retry loading more' : 'Load more'}
-          </button>
-        ) : (
-          <p className="text-sm text-gray-500">You're all caught up ✨</p>
-        )}
+  return (
+    <div className="space-y-4">
+      <CreatePost onPostCreated={addPost} />
+      <div className="space-y-3" aria-busy={loading}>{body}</div>
+    </div>
+  );
+}
+
+function PostSkeleton() {
+  return (
+    <div className={`${card} p-5 animate-pulse`}>
+      <div className="flex items-center gap-3">
+        <div className="w-9 h-9 rounded-full bg-subtle" />
+        <div className="space-y-2">
+          <div className="h-3 w-24 rounded bg-subtle" />
+          <div className="h-2.5 w-12 rounded bg-subtle" />
+        </div>
+      </div>
+      <div className="mt-4 space-y-2">
+        <div className="h-3 rounded bg-subtle" />
+        <div className="h-3 w-2/3 rounded bg-subtle" />
       </div>
     </div>
   );

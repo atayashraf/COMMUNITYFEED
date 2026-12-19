@@ -40,3 +40,24 @@ export function useFlashError(ms = 4000) {
   }, [error, ms]);
   return [error, setError];
 }
+
+/** Light/dark theme, persisted; defaults to the OS preference. */
+export function useTheme() {
+  const [theme, setTheme] = useState(() =>
+    document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+  );
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'dark' ? '#09090b' : '#fafafa');
+  }, [theme]);
+
+  const toggle = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    localStorage.setItem('theme', next);
+    setTheme(next);
+  };
+
+  return { theme, toggle };
+}

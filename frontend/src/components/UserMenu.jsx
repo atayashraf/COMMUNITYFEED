@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth';
-import { Avatar, Spinner, primaryButton } from './ui';
+import { Avatar, LogoutIcon, Spinner, ghostButton, primaryButton } from './ui';
 
 export default function UserMenu() {
   const { user, checking, openAuth, logout } = useAuth();
@@ -19,18 +19,15 @@ export default function UserMenu() {
     };
   }, [open]);
 
-  if (checking) return <Spinner className="w-5 h-5 text-gray-400" />;
+  if (checking) return <Spinner className="w-4 h-4 text-muted mx-2" />;
 
   if (!user) {
     return (
-      <div className="flex items-center gap-2">
-        <button
-          onClick={() => openAuth('login')}
-          className="px-3 sm:px-4 py-2 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/10 transition-colors"
-        >
+      <div className="flex items-center gap-1.5">
+        <button onClick={() => openAuth('login')} className={`${ghostButton} h-9 px-3`}>
           Log in
         </button>
-        <button onClick={() => openAuth('register')} className={`${primaryButton} px-3 sm:px-4 py-2 text-sm`}>
+        <button onClick={() => openAuth('register')} className={primaryButton}>
           Sign up
         </button>
       </div>
@@ -43,31 +40,33 @@ export default function UserMenu() {
         onClick={() => setOpen(o => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-3 px-2 sm:px-3 py-1.5 rounded-xl glass glass-hover transition-all"
+        aria-label="Account menu"
+        className="flex items-center gap-2 h-9 pl-1 pr-1 sm:pr-3 rounded-full hover:bg-subtle transition-colors"
       >
-        <Avatar name={user.username} size="md" />
-        <div className="hidden sm:block text-left">
-          <div className="text-sm font-medium max-w-[10rem] truncate">{user.username}</div>
-          <div className="text-xs text-emerald-400 tabular-nums">{user.karma} karma</div>
-        </div>
+        <Avatar name={user.username} size="sm" />
+        <span className="hidden sm:block text-sm font-medium max-w-[9rem] truncate">{user.username}</span>
       </button>
 
       {open && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-48 rounded-xl border border-white/10 bg-[#1c1f3a] shadow-xl shadow-black/40 p-1.5 animate-fade-in"
+          className="absolute right-0 mt-2 w-56 rounded-xl border border-border bg-surface shadow-lg shadow-black/5 dark:shadow-black/40 overflow-hidden animate-fade-in"
         >
-          <div className="px-3 py-2 sm:hidden border-b border-white/10 mb-1">
+          <div className="px-4 py-3 border-b border-border">
             <div className="text-sm font-medium truncate">{user.username}</div>
-            <div className="text-xs text-emerald-400">{user.karma} karma</div>
+            <div className="text-xs text-muted mt-0.5">
+              <span className="font-semibold text-fg tabular-nums">{user.karma}</span> karma all-time
+            </div>
           </div>
-          <button
-            role="menuitem"
-            onClick={() => { setOpen(false); logout(); }}
-            className="w-full text-left px-3 py-2 rounded-lg text-sm text-gray-300 hover:bg-white/10 hover:text-white"
-          >
-            Log out
-          </button>
+          <div className="p-1">
+            <button
+              role="menuitem"
+              onClick={() => { setOpen(false); logout(); }}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-muted hover:bg-subtle hover:text-fg transition-colors"
+            >
+              <LogoutIcon className="w-4 h-4" /> Log out
+            </button>
+          </div>
         </div>
       )}
     </div>

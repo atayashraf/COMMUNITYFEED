@@ -6,7 +6,7 @@ import { countComments, submitOnModEnter, timeAgo } from '../utils';
 import CommentTree from './CommentTree';
 import {
   Avatar, ChatIcon, ErrorText, HeartIcon, PencilIcon, Spinner, TrashIcon, YouBadge,
-  inputClass, primaryButton,
+  card, ghostButton, iconButton, inputClass, primaryButton,
 } from './ui';
 
 const MAX_LENGTH = 5000;
@@ -110,141 +110,134 @@ export default function Post({ post, currentUser, onActivity, onDeleted }) {
     }
   };
 
-  const ownerBtn = 'p-1.5 rounded-lg text-gray-500 transition-colors sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100';
+  // Owner controls: always visible on touch screens, on hover for desktop
+  const ownerBtn = `${iconButton} sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100`;
 
   return (
-    <article className={`group glass rounded-2xl overflow-hidden transition-all duration-300 hover:border-white/20 ${deleting ? 'opacity-50 pointer-events-none' : ''}`}>
-      <div className="p-4 sm:p-5 flex gap-3 sm:gap-4 items-start">
-        <Avatar name={post.author.username} size="lg" />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1.5">
-            <div className="flex items-center flex-wrap gap-x-2 gap-y-1 min-w-0">
-              <span className="font-semibold truncate">{post.author.username}</span>
+    <article className={`group ${card} animate-fade-in transition-opacity ${deleting ? 'opacity-50 pointer-events-none' : ''}`}>
+      <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-2">
+        <header className="flex items-center gap-3">
+          <Avatar name={post.author.username} size="md" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold truncate">{post.author.username}</span>
               {isOwnPost && <YouBadge />}
-              <time className="text-gray-500 text-sm" dateTime={post.created_at} title={new Date(post.created_at).toLocaleString()}>
-                · {timeAgo(post.created_at)}
-              </time>
-              {isEdited && <span className="text-gray-500 text-xs italic">(edited)</span>}
             </div>
-
-            {isOwnPost && !editing && (
-              <div className="ml-auto flex gap-0.5 flex-shrink-0">
-                <button onClick={startEditing} aria-label="Edit post" title="Edit" className={`${ownerBtn} hover:text-white hover:bg-white/10`}>
-                  <PencilIcon className="w-4 h-4" />
-                </button>
-                <button onClick={handleDelete} aria-label="Delete post" title="Delete" className={`${ownerBtn} hover:text-red-400 hover:bg-red-500/10`}>
-                  {deleting ? <Spinner /> : <TrashIcon className="w-4 h-4" />}
-                </button>
-              </div>
-            )}
+            <div className="text-xs text-muted">
+              <time dateTime={post.created_at} title={new Date(post.created_at).toLocaleString()}>
+                {timeAgo(post.created_at)}
+              </time>
+              {isEdited && <span> · edited</span>}
+            </div>
           </div>
 
-          {editing ? (
-            <form onSubmit={saveEdit} className="space-y-2 animate-fade-in">
-              <textarea
-                value={draft}
-                onChange={e => setDraft(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Escape') setEditing(false);
-                  submitOnModEnter(e);
-                }}
-                maxLength={MAX_LENGTH}
-                rows={4}
-                aria-label="Edit post"
-                className={`${inputClass} px-3.5 py-2.5 resize-y`}
-                autoFocus
-              />
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setEditing(false)} className="px-4 py-1.5 rounded-lg text-sm text-gray-300 hover:bg-white/10">
-                  Cancel
-                </button>
-                <button type="submit" disabled={!draft.trim() || saving} className={`${primaryButton} rounded-lg px-4 py-1.5 text-sm`}>
-                  {saving && <Spinner />} Save
-                </button>
-              </div>
-            </form>
-          ) : (
-            <p className="text-gray-200 whitespace-pre-wrap break-words leading-relaxed">{content}</p>
+          {isOwnPost && !editing && (
+            <div className="flex -mr-2">
+              <button onClick={startEditing} aria-label="Edit post" title="Edit" className={ownerBtn}>
+                <PencilIcon className="w-4 h-4" />
+              </button>
+              <button onClick={handleDelete} aria-label="Delete post" title="Delete" className={`${ownerBtn} hover:!text-danger`}>
+                {deleting ? <Spinner /> : <TrashIcon className="w-4 h-4" />}
+              </button>
+            </div>
           )}
-        </div>
-      </div>
+        </header>
 
-      <div className="px-4 sm:px-5 py-3 border-t border-white/5 flex items-center gap-2">
-        <button
-          onClick={requireAuth(toggle)}
-          aria-pressed={liked}
-          aria-label={liked ? 'Unlike post' : 'Like post'}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border transition-all active:scale-95
-            ${liked
-              ? 'bg-pink-500/15 text-pink-400 border-pink-500/30'
-              : 'bg-white/5 text-gray-400 border-transparent hover:bg-white/10 hover:text-white'}`}
-        >
-          <HeartIcon filled={liked} className={`w-5 h-5 transition-transform ${liked ? 'scale-110' : ''}`} />
-          <span className="font-medium tabular-nums">{count}</span>
-        </button>
+        {editing ? (
+          <form onSubmit={saveEdit} className="mt-3 space-y-2">
+            <textarea
+              value={draft}
+              onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Escape') setEditing(false);
+                submitOnModEnter(e);
+              }}
+              maxLength={MAX_LENGTH}
+              rows={4}
+              aria-label="Edit post"
+              className={`${inputClass} px-3 py-2 text-[15px] leading-relaxed resize-y`}
+              autoFocus
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditing(false)} className={`${ghostButton} h-8 px-3`}>
+                Cancel
+              </button>
+              <button type="submit" disabled={!draft.trim() || saving} className={`${primaryButton} h-8 px-3.5`}>
+                {saving && <Spinner className="w-3.5 h-3.5" />} Save
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="mt-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words">{content}</p>
+        )}
 
-        <button
-          onClick={toggleComments}
-          aria-expanded={showComments}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border transition-all
-            ${showComments
-              ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-              : 'bg-white/5 text-gray-400 border-transparent hover:bg-white/10 hover:text-white'}`}
-        >
-          <ChatIcon />
-          <span className="font-medium tabular-nums">{commentCount}</span>
-          <span className="hidden sm:inline text-sm">{commentCount === 1 ? 'comment' : 'comments'}</span>
-        </button>
+        <div className="mt-3 -ml-2.5 flex items-center gap-1">
+          <button
+            onClick={requireAuth(toggle)}
+            aria-pressed={liked}
+            aria-label={liked ? 'Unlike post' : 'Like post'}
+            className={`${ghostButton} ${liked ? '!text-like hover:!bg-like/10' : 'hover:!text-like'}`}
+          >
+            <HeartIcon filled={liked} />
+            <span className="tabular-nums">{count}</span>
+          </button>
 
-        <div className="ml-auto">
-          <ErrorText>{error}</ErrorText>
+          <button
+            onClick={toggleComments}
+            aria-expanded={showComments}
+            className={`${ghostButton} ${showComments ? '!text-fg bg-subtle' : ''}`}
+          >
+            <ChatIcon />
+            <span className="tabular-nums">{commentCount}</span>
+            <span className="hidden sm:inline">{commentCount === 1 ? 'comment' : 'comments'}</span>
+          </button>
+
+          <div className="ml-auto pl-2">
+            <ErrorText>{error}</ErrorText>
+          </div>
         </div>
       </div>
 
       {showComments && (
-        <div className="border-t border-white/5 bg-black/20 animate-fade-in">
+        <div className="border-t border-border px-4 sm:px-5 py-4 space-y-4">
           {user ? (
-            <form onSubmit={submitComment} className="p-4 border-b border-white/5 flex gap-3">
+            <form onSubmit={submitComment} className="flex items-center gap-2.5">
               <Avatar name={user.username} size="sm" />
               <input
                 value={newComment}
                 onChange={e => setNewComment(e.target.value)}
                 onKeyDown={submitOnModEnter}
                 maxLength={2000}
-                placeholder="Write a comment..."
-                aria-label="Write a comment"
-                className={`${inputClass} flex-1 px-4 py-2 text-sm`}
+                placeholder="Add a comment…"
+                aria-label="Add a comment"
+                className={`${inputClass} h-9 px-3 flex-1`}
               />
-              <button
-                type="submit"
-                disabled={!newComment.trim() || submitting}
-                className={`${primaryButton} px-4 py-2 text-sm min-w-[4.5rem]`}
-              >
-                {submitting ? <Spinner /> : 'Post'}
+              <button type="submit" disabled={!newComment.trim() || submitting} className={primaryButton}>
+                {submitting ? <Spinner /> : 'Reply'}
               </button>
             </form>
           ) : (
-            <div className="p-4 border-b border-white/5 text-sm text-gray-400">
-              <button onClick={() => openAuth('login')} className="text-violet-300 hover:text-violet-200 font-medium">Log in</button>
-              {' '}to join the discussion.
-            </div>
+            <p className="text-sm text-muted">
+              <button onClick={() => openAuth('login')} className="font-medium text-accent hover:underline">
+                Log in
+              </button>{' '}
+              to join the discussion.
+            </p>
           )}
 
-          <div className="p-4">
-            {loadingComments ? (
-              <div className="flex justify-center py-6 text-gray-500"><Spinner className="w-5 h-5" /></div>
-            ) : comments?.length ? (
-              <CommentTree
-                comments={comments}
-                postId={post.id}
-                currentUser={currentUser}
-                onChange={loadComments}
-                onActivity={onActivity}
-              />
-            ) : (
-              <p className="text-center py-6 text-gray-500 text-sm">No comments yet. Start the discussion!</p>
-            )}
-          </div>
+          {loadingComments ? (
+            <div className="flex justify-center py-4 text-muted"><Spinner className="w-5 h-5" /></div>
+          ) : comments?.length ? (
+            <CommentTree
+              comments={comments}
+              postId={post.id}
+              currentUser={currentUser}
+              onChange={loadComments}
+              onActivity={onActivity}
+            />
+          ) : (
+            <p className="text-sm text-muted text-center py-2">No comments yet.</p>
+          )}
         </div>
       )}
     </article>
