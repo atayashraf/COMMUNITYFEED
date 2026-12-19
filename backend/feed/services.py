@@ -60,7 +60,8 @@ def get_feed_posts(user: User = None):
         QuerySet of posts with annotations
     """
     queryset = Post.objects.select_related('author').annotate(
-        _like_count=Count('likes')
+        # distinct=True: callers add more COUNT annotations over other joins
+        _like_count=Count('likes', distinct=True)
     )
     
     if user and user.is_authenticated:

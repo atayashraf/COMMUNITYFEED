@@ -12,7 +12,7 @@ Business logic lives in services.py, NOT here.
 """
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Post, Comment, PostLike, CommentLike, KarmaEvent
+from .models import Post, Comment
 
 
 class UserSerializer(serializers.ModelSerializer):

@@ -15,5 +15,4 @@ urlpatterns = [
     path('comments/<int:pk>/', views.CommentDeleteView.as_view(), name='comment-delete'),
     path('leaderboard/', views.LeaderboardView.as_view(), name='leaderboard'),
     path('users/<int:pk>/karma/', views.UserKarmaView.as_view(), name='user-karma'),
-    path('users/', views.users_view, name='users'),
 ]

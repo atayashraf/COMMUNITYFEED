@@ -1,73 +1,73 @@
 import { useState } from 'react';
-import { setCurrentUser as saveUser } from '../api';
-
-const AVATAR_COLORS = {
-  a: 'from-violet-500 to-purple-500',
-  b: 'from-blue-500 to-cyan-500',
-  c: 'from-emerald-500 to-teal-500',
-  d: 'from-orange-500 to-amber-500',
-  e: 'from-pink-500 to-rose-500',
-  f: 'from-indigo-500 to-blue-500',
-  g: 'from-green-500 to-emerald-500',
-  h: 'from-red-500 to-orange-500',
-};
-
-function getAvatarColor(name) {
-  const firstChar = name[0]?.toLowerCase() || 'a';
-  return AVATAR_COLORS[firstChar] || 'from-violet-500 to-fuchsia-500';
-}
+import { USERNAME_RE, setCurrentUser as saveUser } from '../api';
+import { Avatar, inputClass, primaryButton } from './ui';
 
 export default function UserSelector({ currentUser, onUserChange }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(currentUser);
+  const [error, setError] = useState('');
+
+  const open = () => {
+    setValue(currentUser);
+    setError('');
+    setEditing(true);
+  };
 
   const submit = e => {
     e.preventDefault();
-    if (!value.trim()) return;
-    saveUser(value.trim());
-    onUserChange(value.trim());
+    const name = value.trim();
+    if (!USERNAME_RE.test(name)) {
+      setError('1-30 chars: letters, numbers, _ . -');
+      return;
+    }
+    saveUser(name);
+    onUserChange(name);
     setEditing(false);
   };
 
   if (editing) {
     return (
-      <form onSubmit={submit} className="flex gap-2 animate-fade-in">
+      <form onSubmit={submit} className="relative flex gap-2 animate-fade-in">
         <input
-          className="px-4 py-2 rounded-xl bg-white/10 border border-white/20 text-white text-sm focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/20 transition-all"
-          placeholder="Enter username..."
+          className={`${inputClass} w-36 sm:w-48 px-3 py-2 text-sm ${error ? 'border-rose-500/60' : ''}`}
+          placeholder="Username"
+          aria-label="Username"
+          aria-invalid={!!error}
           value={value}
-          onChange={e => setValue(e.target.value)}
+          maxLength={30}
+          onChange={e => { setValue(e.target.value); setError(''); }}
+          onKeyDown={e => e.key === 'Escape' && setEditing(false)}
           autoFocus
         />
-        <button className="px-4 py-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white text-sm font-medium hover:shadow-lg hover:shadow-violet-500/25 transition-all">
-          Save
-        </button>
-        <button 
+        <button className={`${primaryButton} px-4 py-2 text-sm`}>Save</button>
+        <button
           type="button"
           onClick={() => setEditing(false)}
-          className="px-3 py-2 rounded-xl bg-white/5 text-gray-400 text-sm hover:bg-white/10 transition-all"
+          aria-label="Cancel"
+          className="px-3 py-2 rounded-xl bg-white/5 text-gray-400 text-sm hover:bg-white/10 transition-colors"
         >
           ✕
         </button>
+        {error && (
+          <p role="alert" className="absolute top-full left-0 mt-1 text-xs text-rose-400 whitespace-nowrap">
+            {error}
+          </p>
+        )}
       </form>
     );
   }
 
   return (
     <button
-      onClick={() => setEditing(true)}
-      className="flex items-center gap-3 px-4 py-2 rounded-xl glass glass-hover transition-all group"
+      onClick={open}
+      aria-label={`Signed in as ${currentUser}. Switch user`}
+      className="flex items-center gap-3 px-2 sm:px-3 py-1.5 rounded-xl glass glass-hover transition-all group"
     >
-      <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${getAvatarColor(currentUser)} flex items-center justify-center text-white font-bold shadow-lg`}>
-        {currentUser[0].toUpperCase()}
+      <Avatar name={currentUser} size="md" />
+      <div className="hidden sm:block text-left">
+        <div className="text-sm font-medium max-w-[10rem] truncate">{currentUser}</div>
+        <div className="text-xs text-gray-400 group-hover:text-violet-400 transition-colors">Switch user</div>
       </div>
-      <div className="text-left">
-        <div className="text-sm font-medium text-white">{currentUser}</div>
-        <div className="text-xs text-gray-400 group-hover:text-violet-400 transition-colors">Click to switch</div>
-      </div>
-      <svg className="w-4 h-4 text-gray-400 group-hover:text-violet-400 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-      </svg>
     </button>
   );
 }

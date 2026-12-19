@@ -14,7 +14,7 @@ def api_root(request):
         'endpoints': {
             'posts': '/api/posts/',
             'leaderboard': '/api/leaderboard/',
-            'users': '/api/users/',
+            'user_karma': '/api/users/{id}/karma/',
         },
         'docs': 'Visit /api/ for the browsable API',
     })

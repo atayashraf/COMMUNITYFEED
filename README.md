@@ -7,20 +7,6 @@ A production-quality prototype of a community feed application with threaded dis
 > **Frontend**: [https://frontend-eight-amber-64.vercel.app](https://frontend-eight-amber-64.vercel.app)  
 > **Backend API**: *Deploy to Railway to get URL*
 
-## Screenshots
-
-### Feed View
-![Feed](screenshots/feed.png)
-*Main feed with posts, like buttons, and comment threads*
-
-### Threaded Comments
-![Comments](screenshots/comments.png)
-*Reddit-style nested comments with infinite depth*
-
-### Leaderboard
-![Leaderboard](screenshots/leaderboard.png)
-*Top 5 contributors by karma earned in last 24 hours*
-
 ## Tech Stack
 
 - **Backend**: Django 4.2 + Django REST Framework
@@ -106,6 +92,9 @@ npm run dev
 
 The frontend will be available at http://localhost:5173/
 
+For a production build against a separately hosted backend, set `VITE_API_URL`
+(see `frontend/.env.example`), e.g. in your Vercel project's environment variables.
+
 ### Running Tests
 
 ```bash
@@ -124,10 +113,16 @@ python manage.py test feed
 | `/api/posts/{id}/like/` | DELETE | Unlike a post |
 | `/api/posts/{id}/comments/` | GET | Get comments for a post |
 | `/api/posts/{id}/comments/` | POST | Create a comment |
+| `/api/comments/{id}/` | DELETE | Delete your own comment |
 | `/api/comments/{id}/like/` | POST | Like a comment |
 | `/api/comments/{id}/like/` | DELETE | Unlike a comment |
 | `/api/leaderboard/` | GET | Get top 5 users (24h karma) |
-| `/api/users/` | GET/POST | List or create users |
+| `/api/users/{id}/karma/` | GET | A user's all-time karma |
+
+**Auth (prototype only):** the current user is identified by the `X-Username` header
+(1–30 chars: letters, numbers, `_ . -`). The account is created on first use.
+Write requests without it get `401`. Anyone can claim any username, so replace this
+with real authentication before production use.
 
 ## Project Structure
 
@@ -139,6 +134,7 @@ CommunityTalks/
 │   │   ├── urls.py
 │   │   └── wsgi.py
 │   ├── feed/               # Main application
+│   │   ├── authentication.py # X-Username header auth (prototype)
 │   │   ├── models.py       # Database models
 │   │   ├── services.py     # Business logic
 │   │   ├── serializers.py  # DRF serializers
@@ -155,8 +151,11 @@ CommunityTalks/
 │   │   │   ├── CommentTree.jsx
 │   │   │   ├── Leaderboard.jsx
 │   │   │   ├── CreatePost.jsx
-│   │   │   └── UserSelector.jsx
+│   │   │   ├── UserSelector.jsx
+│   │   │   └── ui.jsx          # Shared Avatar, icons, button styles
 │   │   ├── api.js          # API client
+│   │   ├── hooks.js        # useLike (optimistic), useFlashError
+│   │   ├── utils.js        # timeAgo, avatar colours, helpers
 │   │   ├── App.jsx
 │   │   └── main.jsx
 │   ├── package.json

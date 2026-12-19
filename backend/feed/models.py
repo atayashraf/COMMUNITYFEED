@@ -22,7 +22,6 @@ Design Decisions:
 """
 from django.db import models
 from django.contrib.auth.models import User
-from django.utils import timezone
 
 
 class Post(models.Model):
@@ -43,13 +42,6 @@ class Post(models.Model):
 
     def __str__(self):
         return f"Post by {self.author.username} at {self.created_at}"
-
-    @property
-    def like_count(self):
-        """Return cached like count if available, otherwise query."""
-        if hasattr(self, '_like_count'):
-            return self._like_count
-        return self.likes.count()
 
 
 class Comment(models.Model):
@@ -100,13 +92,6 @@ class Comment(models.Model):
         else:
             self.depth = 0
         super().save(*args, **kwargs)
-
-    @property
-    def like_count(self):
-        """Return cached like count if available, otherwise query."""
-        if hasattr(self, '_like_count'):
-            return self._like_count
-        return self.likes.count()
 
 
 class PostLike(models.Model):

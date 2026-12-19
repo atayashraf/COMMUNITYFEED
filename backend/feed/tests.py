@@ -277,3 +277,52 @@ class CommentTreeTests(TestCase):
             len(context), 3,
             f"Expected at most 3 queries, got {len(context)}: {[q['sql'] for q in context]}"
         )
+
+
+class ApiTests(TestCase):
+    """HTTP-level tests for header auth, counts and query param handling."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.author = User.objects.create_user('author')
+        self.post = Post.objects.create(author=self.author, content='Hello')
+
+    def as_user(self, username):
+        self.client.credentials(HTTP_X_USERNAME=username)
+
+    def test_counts_are_not_multiplied_by_joins(self):
+        # 3 likes x 4 comments used to report 12 for both
+        for name in ['a', 'b', 'c']:
+            services.like_post(User.objects.create_user(name), self.post)
+        for i in range(4):
+            Comment.objects.create(post=self.post, author=self.author, content=f'c{i}')
+
+        data = self.client.get('/api/posts/').json()[0]
+        self.assertEqual(data['like_count'], 3)
+        self.assertEqual(data['comment_count'], 4)
+
+    def test_is_liked_survives_reload(self):
+        self.as_user('alice')
+        self.assertEqual(self.client.post(f'/api/posts/{self.post.id}/like/').status_code, 201)
+
+        data = self.client.get('/api/posts/').json()[0]
+        self.assertTrue(data['is_liked'])
+
+    def test_writes_require_username(self):
+        res = self.client.post('/api/posts/', {'content': 'hi'}, format='json')
+        self.assertEqual(res.status_code, 401)
+
+    def test_invalid_username_rejected(self):
+        self.as_user('bad name!')
+        res = self.client.post('/api/posts/', {'content': 'hi'}, format='json')
+        self.assertEqual(res.status_code, 401)
+
+    def test_cannot_delete_others_comment(self):
+        comment = Comment.objects.create(post=self.post, author=self.author, content='mine')
+        self.as_user('mallory')
+        self.assertEqual(self.client.delete(f'/api/comments/{comment.id}/').status_code, 403)
+
+    def test_leaderboard_bad_params_do_not_500(self):
+        res = self.client.get('/api/leaderboard/?hours=abc&limit=')
+        self.assertEqual(res.status_code, 200)

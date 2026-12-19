@@ -1,190 +1,64 @@
 /**
  * API client for Community Feed backend.
- * 
- * Uses fetch API with consistent error handling.
- * For prototype: username is passed via X-Username header.
+ *
+ * Prototype auth: the username is sent in the X-Username header.
+ * Set VITE_API_URL (e.g. https://my-backend.up.railway.app) when the backend
+ * is on another origin; in dev the Vite proxy forwards /api to localhost:8000.
  */
 
-const API_BASE = '/api';
+const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api`;
 
-/**
- * Get current username from localStorage or generate a random one.
- */
+export const USERNAME_RE = /^[A-Za-z0-9_.-]{1,30}$/;
+
 export function getCurrentUser() {
   let username = localStorage.getItem('username');
-  if (!username) {
-    username = `user_${Math.random().toString(36).substring(7)}`;
+  if (!username || !USERNAME_RE.test(username)) {
+    username = `user_${Math.random().toString(36).slice(2, 8)}`;
     localStorage.setItem('username', username);
   }
   return username;
 }
 
-/**
- * Set the current username.
- */
 export function setCurrentUser(username) {
   localStorage.setItem('username', username);
 }
 
-/**
- * Common headers including username for auth simulation.
- */
-function getHeaders() {
-  return {
-    'Content-Type': 'application/json',
-    'X-Username': getCurrentUser(),
-  };
-}
-
-/**
- * Generic API request handler with error handling.
- */
 async function apiRequest(endpoint, options = {}) {
-  const url = `${API_BASE}${endpoint}`;
-  
-  const response = await fetch(url, {
+  const response = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
     headers: {
-      ...getHeaders(),
+      'Content-Type': 'application/json',
+      'X-Username': getCurrentUser(),
       ...options.headers,
     },
   });
-  
+
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-    throw new Error(error.error || error.detail || `HTTP ${response.status}`);
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || error.detail || `Request failed (${response.status})`);
   }
-  
-  // Handle 204 No Content
-  if (response.status === 204) {
-    return null;
-  }
-  
-  return response.json();
+
+  return response.status === 204 ? null : response.json();
 }
 
-// ============================================================================
-// Posts API
-// ============================================================================
+// Posts
+export const getPosts = () => apiRequest('/posts/');
+export const createPost = content =>
+  apiRequest('/posts/', { method: 'POST', body: JSON.stringify({ content }) });
+export const likePost = postId => apiRequest(`/posts/${postId}/like/`, { method: 'POST' });
+export const unlikePost = postId => apiRequest(`/posts/${postId}/like/`, { method: 'DELETE' });
 
-/**
- * Fetch all posts (feed).
- */
-export async function getPosts() {
-  return apiRequest('/posts/');
-}
-
-/**
- * Create a new post.
- */
-export async function createPost(content) {
-  return apiRequest('/posts/', {
-    method: 'POST',
-    body: JSON.stringify({ content }),
-  });
-}
-
-/**
- * Get a single post with its comment tree.
- */
-export async function getPost(postId) {
-  return apiRequest(`/posts/${postId}/`);
-}
-
-/**
- * Like a post.
- */
-export async function likePost(postId) {
-  return apiRequest(`/posts/${postId}/like/`, {
-    method: 'POST',
-  });
-}
-
-/**
- * Unlike a post.
- */
-export async function unlikePost(postId) {
-  return apiRequest(`/posts/${postId}/like/`, {
-    method: 'DELETE',
-  });
-}
-
-// ============================================================================
-// Comments API
-// ============================================================================
-
-/**
- * Get comments for a post (nested tree structure).
- */
-export async function getComments(postId) {
-  return apiRequest(`/posts/${postId}/comments/`);
-}
-
-/**
- * Create a comment on a post.
- */
-export async function createComment(postId, content, parentId = null) {
-  return apiRequest(`/posts/${postId}/comments/`, {
+// Comments
+export const getComments = postId => apiRequest(`/posts/${postId}/comments/`);
+export const createComment = (postId, content, parentId = null) =>
+  apiRequest(`/posts/${postId}/comments/`, {
     method: 'POST',
     body: JSON.stringify({ content, parent_id: parentId }),
   });
-}
+export const deleteComment = commentId => apiRequest(`/comments/${commentId}/`, { method: 'DELETE' });
+export const likeComment = commentId => apiRequest(`/comments/${commentId}/like/`, { method: 'POST' });
+export const unlikeComment = commentId => apiRequest(`/comments/${commentId}/like/`, { method: 'DELETE' });
 
-/**
- * Delete a comment (only your own).
- */
-export async function deleteComment(commentId) {
-  return apiRequest(`/comments/${commentId}/`, {
-    method: 'DELETE',
-  });
-}
-
-/**
- * Like a comment.
- */
-export async function likeComment(commentId) {
-  return apiRequest(`/comments/${commentId}/like/`, {
-    method: 'POST',
-  });
-}
-
-/**
- * Unlike a comment.
- */
-export async function unlikeComment(commentId) {
-  return apiRequest(`/comments/${commentId}/like/`, {
-    method: 'DELETE',
-  });
-}
-
-// ============================================================================
-// Leaderboard API
-// ============================================================================
-
-/**
- * Get leaderboard (top users by karma in last 24 hours).
- */
-export async function getLeaderboard(hours = 24, limit = 5) {
-  return apiRequest(`/leaderboard/?hours=${hours}&limit=${limit}`);
-}
-
-// ============================================================================
-// Users API
-// ============================================================================
-
-/**
- * Get all users.
- */
-export async function getUsers() {
-  return apiRequest('/users/');
-}
-
-/**
- * Create or get a user.
- */
-export async function createUser(username) {
-  return apiRequest('/users/', {
-    method: 'POST',
-    body: JSON.stringify({ username }),
-  });
-}
+// Leaderboard
+export const getLeaderboard = (hours = 24, limit = 5) =>
+  apiRequest(`/leaderboard/?hours=${hours}&limit=${limit}`);
